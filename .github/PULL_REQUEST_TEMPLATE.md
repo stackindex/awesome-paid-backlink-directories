@@ -1,0 +1,6 @@
+- Directory and section
+- Official submission or pricing URL
+- Example listing or link policy
+- Cost, badge requirements and link destination
+- Date checked
+- Your relationship to the directory
