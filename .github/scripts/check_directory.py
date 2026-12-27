@@ -1,4 +1,4 @@
-"""Check the directory tables without making network requests."""
+"""Check the directory lists without making network requests."""
 import re
 import sys
 from pathlib import Path
@@ -9,37 +9,35 @@ def fail(message):
     sys.exit(f"README.md:{number}: {message}")
 
 
-rows = set()
+names = set()
 hosts = set()
 headings = []
 contents = []
 readme = Path("README.md").read_text(encoding="utf-8")
-columns = 4 if readme.startswith("# Awesome Paid ") else 3
+paid = readme.startswith("# Awesome Paid ")
 link = re.compile(r"\[([^\]]+)\]\((https://[^\s)]+)\)")
+entry = re.compile(r"- " + link.pattern + r" - (.+)\. \(" + link.pattern + r"\)")
 section = None
+previous = ""
 for number, line in enumerate(readme.splitlines(), 1):
     contents.extend(re.findall(r"\]\(#([a-z0-9-]+)\)", line))
     if line.startswith("## "):
         section = line[3:].lower().replace(" ", "-")
-        continue
-    if not line.startswith("|"):
-        continue
-    if not line.endswith("|") or line.count("|") != columns + 1:
-        fail(f"expected {columns} columns")
-    cells = [cell.strip() for cell in line.split("|")[1:-1]]
-    if cells[0] == "Directory":
-        headings.append(section)
         previous = ""
         continue
-    if cells[0] == "---":
+    if line.startswith("|"):
+        fail("use a Markdown bullet for each directory")
+    if not line.startswith("- "):
+        if previous and line.strip():
+            fail("expected a directory bullet")
         continue
-    entry = link.fullmatch(cells[0])
-    if not entry or not link.fullmatch(cells[-1]) or not cells[-2]:
-        fail("include a directory link, instructions and an example or policy link")
-    if not headings or section != headings[-1]:
-        fail("missing table heading")
-    if columns == 4 and not re.fullmatch(r"\$[0-9]+(?:\.[0-9]{2})?", cells[1]):
-        fail("use a dollar amount for the price")
+    match = entry.fullmatch(line)
+    if not match or not section:
+        fail("expected '- [Name](URL) - Description. ([Example](URL))' under a heading")
+    if not previous:
+        headings.append(section)
+    if paid and not re.match(r"\$[0-9]+(?:\.[0-9]{2})? · \S", match[3]):
+        fail("start the description with the dollar price and a middle dot")
     for _, url in link.findall(line):
         parsed = urlsplit(url)
         params = parse_qs(parsed.query.lower(), keep_blank_values=True)
@@ -48,16 +46,16 @@ for number, line in enumerate(readme.splitlines(), 1):
             for key in params
         ):
             fail("use a direct URL without credentials or tracking")
-    name = entry[1].casefold()
-    host = urlsplit(entry[2]).hostname.removeprefix("www.")
-    if name in rows or host in hosts:
+    name = match[1].casefold()
+    host = urlsplit(match[2]).hostname.removeprefix("www.")
+    if name in names or host in hosts:
         fail(f"duplicate directory: {name}")
     if name < previous:
         fail(f"out of order: {name}")
     previous = name
-    rows.add(name)
+    names.add(name)
     hosts.add(host)
 
-if not rows or contents != headings or len(set(headings)) != len(headings):
-    sys.exit("Check the section links, order and directory tables.")
-print(f"Checked {len(rows)} listings across {len(headings)} tables.")
+if not names or contents != headings or len(set(headings)) != len(headings):
+    sys.exit("Check the section links, order and directory sections.")
+print(f"Checked {len(names)} listings across {len(headings)} sections.")
